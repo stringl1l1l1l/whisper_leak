@@ -45,6 +45,8 @@ def map_chunk_indices_to_packet_indices(
         raise ValueError("expansion must be non-negative")
     if not selected_chunks or packet_count <= 0 or chunk_count <= 0:
         return []
+    if any(index < 0 or index >= chunk_count for index in selected_chunks):
+        raise ValueError("chunk index out of range")
 
     packet_indices = set()
     if chunk_count == packet_count:

@@ -44,6 +44,14 @@ class AlignmentTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "expansion must be non-negative"):
             map_chunk_indices_to_packet_indices([], 1, 1, -1)
 
+    def test_negative_chunk_index_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "chunk index out of range"):
+            map_chunk_indices_to_packet_indices([-1], 3, 3, expansion=1)
+
+    def test_chunk_index_equal_to_chunk_count_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "chunk index out of range"):
+            map_chunk_indices_to_packet_indices([3], 3, 3, expansion=1)
+
 
 if __name__ == "__main__":
     unittest.main()
