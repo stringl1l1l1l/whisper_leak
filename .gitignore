@@ -14,3 +14,4 @@ benchmark/
 benchmark_results/
 _consolidation_temp/
 .vscode/
+.worktrees/
