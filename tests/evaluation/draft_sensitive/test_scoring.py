@@ -1,7 +1,10 @@
 import math
 import unittest
 
+import torch
+
 from evaluation.draft_sensitive.scoring import (
+    QwenDraftScorer,
     block_geometric_mean,
     build_threshold_mask,
     make_blocks,
@@ -65,6 +68,45 @@ class ResponseScoringTest(unittest.TestCase):
         self.assertEqual(scores[1].char_start, 2)
         self.assertEqual(scores[1].char_end, 3)
         self.assertEqual(scores[1].token_probabilities, (0.25,))
+
+
+class DummyDraftModel:
+    def __init__(self):
+        self.input_lengths = []
+
+    def __call__(self, input_tensor):
+        self.input_lengths.append(input_tensor.shape[-1])
+        logits = torch.zeros((1, input_tensor.shape[-1], 10), dtype=torch.float)
+        return type("DummyOutput", (), {"logits": logits})()
+
+
+class QwenDraftScorerTest(unittest.TestCase):
+    def test_teacher_forced_probabilities_bound_context_window(self):
+        scorer = object.__new__(QwenDraftScorer)
+        scorer.device = "cpu"
+        scorer.max_context_tokens = 3
+        scorer.model = DummyDraftModel()
+
+        probabilities = scorer._teacher_forced_response_probabilities(
+            prompt_ids=[1, 2, 3],
+            response_ids=[4, 5, 6],
+        )
+
+        self.assertEqual(len(probabilities), 3)
+        self.assertTrue(scorer.model.input_lengths)
+        self.assertLessEqual(max(scorer.model.input_lengths), scorer.max_context_tokens)
+
+    def test_teacher_forced_probabilities_reject_too_small_context_window(self):
+        scorer = object.__new__(QwenDraftScorer)
+        scorer.device = "cpu"
+        scorer.max_context_tokens = 1
+        scorer.model = DummyDraftModel()
+
+        with self.assertRaisesRegex(ValueError, "max_context_tokens must be at least 2"):
+            scorer._teacher_forced_response_probabilities(
+                prompt_ids=[1],
+                response_ids=[2],
+            )
 
 
 if __name__ == "__main__":

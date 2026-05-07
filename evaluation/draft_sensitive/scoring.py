@@ -75,6 +75,9 @@ class QwenDraftScorer:
     ):
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
+        if max_context_tokens < 2:
+            raise ValueError("max_context_tokens must be at least 2")
+
         self.model_name = model_name
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.max_context_tokens = max_context_tokens
@@ -112,6 +115,9 @@ class QwenDraftScorer:
         )
 
     def _teacher_forced_response_probabilities(self, prompt_ids: Sequence[int], response_ids: Sequence[int]) -> List[float]:
+        if self.max_context_tokens < 2:
+            raise ValueError("max_context_tokens must be at least 2")
+
         full_ids = list(prompt_ids) + list(response_ids)
         prompt_len = len(prompt_ids)
         probabilities: List[float] = []
@@ -119,7 +125,7 @@ class QwenDraftScorer:
         with torch.no_grad():
             for response_index, target_id in enumerate(response_ids):
                 target_position = prompt_len + response_index
-                window_start = max(0, target_position - self.max_context_tokens)
+                window_start = max(0, target_position - self.max_context_tokens + 1)
                 window_ids = full_ids[window_start : target_position + 1]
                 input_tensor = torch.tensor([window_ids], dtype=torch.long, device=self.device)
                 logits = self.model(input_tensor).logits
