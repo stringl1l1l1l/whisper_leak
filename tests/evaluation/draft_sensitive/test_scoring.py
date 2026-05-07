@@ -6,6 +6,7 @@ from evaluation.draft_sensitive.scoring import (
     build_threshold_mask,
     make_blocks,
 )
+from evaluation.draft_sensitive.scoring import score_response_from_token_probabilities
 
 
 class ScoringHelpersTest(unittest.TestCase):
@@ -39,6 +40,31 @@ class ScoringHelpersTest(unittest.TestCase):
     def test_empty_probability_list_raises(self):
         with self.assertRaisesRegex(ValueError, "probabilities must not be empty"):
             block_geometric_mean([])
+
+
+class ResponseScoringTest(unittest.TestCase):
+    def test_score_response_from_token_probabilities_keeps_offsets(self):
+        token_probabilities = [0.81, 0.64, 0.25]
+        offsets = [(0, 1), (1, 2), (2, 3)]
+
+        scores = score_response_from_token_probabilities(
+            sample_id="sample-1",
+            gamma=2,
+            token_probabilities=token_probabilities,
+            response_offsets=offsets,
+        )
+
+        self.assertEqual(len(scores), 2)
+        self.assertEqual(scores[0].token_start, 0)
+        self.assertEqual(scores[0].token_end, 2)
+        self.assertEqual(scores[0].char_start, 0)
+        self.assertEqual(scores[0].char_end, 2)
+        self.assertAlmostEqual(scores[0].score, math.sqrt(0.81 * 0.64), places=12)
+        self.assertEqual(scores[1].token_start, 2)
+        self.assertEqual(scores[1].token_end, 3)
+        self.assertEqual(scores[1].char_start, 2)
+        self.assertEqual(scores[1].char_end, 3)
+        self.assertEqual(scores[1].token_probabilities, (0.25,))
 
 
 if __name__ == "__main__":
