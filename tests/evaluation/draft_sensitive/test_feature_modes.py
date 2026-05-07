@@ -22,6 +22,15 @@ class FeatureModeTest(unittest.TestCase):
         self.assertEqual(result["time_diffs"].iloc[0], [0.1, 0.2, 0.3])
         self.assertEqual(result["data_lengths"].iloc[0], [10, 20, 30])
 
+    def test_both_copies_time_and_size_sequences(self):
+        result = apply_feature_mode(self.df, "Both")
+
+        result.at[0, "time_diffs"].append(0.4)
+        result.at[0, "data_lengths"].append(40)
+
+        self.assertEqual(self.df["time_diffs"].iloc[0], [0.1, 0.2, 0.3])
+        self.assertEqual(self.df["data_lengths"].iloc[0], [10, 20, 30])
+
     def test_data_size_only_zeros_time(self):
         result = apply_feature_mode(self.df, "Data Size Only")
 

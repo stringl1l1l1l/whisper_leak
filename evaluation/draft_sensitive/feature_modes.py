@@ -15,6 +15,8 @@ def apply_feature_mode(df: pd.DataFrame, feature_mode: str) -> pd.DataFrame:
         raise ValueError("df must contain time_diffs and data_lengths columns")
 
     result = df.copy(deep=True)
+    result["time_diffs"] = result["time_diffs"].apply(list)
+    result["data_lengths"] = result["data_lengths"].apply(list)
 
     if feature_mode == FEATURE_BOTH:
         return result
