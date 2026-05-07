@@ -76,7 +76,10 @@ class DummyDraftModel:
 
     def __call__(self, input_tensor):
         self.input_lengths.append(input_tensor.shape[-1])
-        logits = torch.zeros((1, input_tensor.shape[-1], 10), dtype=torch.float)
+        sequence_length = input_tensor.shape[-1]
+        position_weights = torch.arange(sequence_length, dtype=torch.float).view(1, sequence_length, 1)
+        token_ids = torch.arange(10, dtype=torch.float).view(1, 1, 10)
+        logits = position_weights * token_ids
         return type("DummyOutput", (), {"logits": logits})()
 
 
@@ -95,6 +98,10 @@ class QwenDraftScorerTest(unittest.TestCase):
         self.assertEqual(len(probabilities), 3)
         self.assertTrue(scorer.model.input_lengths)
         self.assertLessEqual(max(scorer.model.input_lengths), scorer.max_context_tokens)
+        expected_distribution = torch.softmax(torch.arange(10, dtype=torch.float), dim=-1)
+        expected_probabilities = [float(expected_distribution[token_id]) for token_id in (4, 5, 6)]
+        for actual, expected in zip(probabilities, expected_probabilities):
+            self.assertAlmostEqual(actual, expected, places=12)
 
     def test_teacher_forced_probabilities_reject_too_small_context_window(self):
         scorer = object.__new__(QwenDraftScorer)
@@ -105,6 +112,18 @@ class QwenDraftScorerTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "max_context_tokens must be at least 2"):
             scorer._teacher_forced_response_probabilities(
                 prompt_ids=[1],
+                response_ids=[2],
+            )
+
+    def test_teacher_forced_probabilities_reject_empty_prompt_ids(self):
+        scorer = object.__new__(QwenDraftScorer)
+        scorer.device = "cpu"
+        scorer.max_context_tokens = 3
+        scorer.model = DummyDraftModel()
+
+        with self.assertRaisesRegex(ValueError, "prompt_ids must not be empty"):
+            scorer._teacher_forced_response_probabilities(
+                prompt_ids=[],
                 response_ids=[2],
             )
 

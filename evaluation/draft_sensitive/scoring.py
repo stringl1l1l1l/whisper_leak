@@ -117,6 +117,8 @@ class QwenDraftScorer:
     def _teacher_forced_response_probabilities(self, prompt_ids: Sequence[int], response_ids: Sequence[int]) -> List[float]:
         if self.max_context_tokens < 2:
             raise ValueError("max_context_tokens must be at least 2")
+        if not prompt_ids:
+            raise ValueError("prompt_ids must not be empty")
 
         full_ids = list(prompt_ids) + list(response_ids)
         prompt_len = len(prompt_ids)
@@ -129,7 +131,8 @@ class QwenDraftScorer:
                 window_ids = full_ids[window_start : target_position + 1]
                 input_tensor = torch.tensor([window_ids], dtype=torch.long, device=self.device)
                 logits = self.model(input_tensor).logits
-                target_logits = logits[0, -2, :]
+                prediction_position = len(window_ids) - 2
+                target_logits = logits[0, prediction_position, :]
                 probs = torch_functional.softmax(target_logits, dim=-1)
                 probabilities.append(float(probs[target_id].detach().cpu()))
 
