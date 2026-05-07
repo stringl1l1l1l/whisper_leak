@@ -40,6 +40,10 @@ class AlignmentTest(unittest.TestCase):
 
         self.assertEqual(packet_indices, [4, 5, 6, 7])
 
+    def test_negative_expansion_is_rejected_before_empty_selection_return(self):
+        with self.assertRaisesRegex(ValueError, "expansion must be non-negative"):
+            map_chunk_indices_to_packet_indices([], 1, 1, -1)
+
 
 if __name__ == "__main__":
     unittest.main()

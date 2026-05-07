@@ -41,10 +41,10 @@ def map_chunk_indices_to_packet_indices(
     expansion: int = 1,
 ) -> List[int]:
     selected_chunks = sorted(set(int(index) for index in chunk_indices))
-    if not selected_chunks or packet_count <= 0 or chunk_count <= 0:
-        return []
     if expansion < 0:
         raise ValueError("expansion must be non-negative")
+    if not selected_chunks or packet_count <= 0 or chunk_count <= 0:
+        return []
 
     packet_indices = set()
     if chunk_count == packet_count:
