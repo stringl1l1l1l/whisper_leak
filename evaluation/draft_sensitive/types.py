@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import List, Sequence, Tuple
+from typing import Tuple
 
 
 GAMMA_VALUES = (5, 6, 7, 8)
@@ -32,7 +32,7 @@ class PacketMask:
 
 @dataclass(frozen=True)
 class PaddingResult:
-    original_lengths: List[int]
-    padded_lengths: List[int]
+    original_lengths: Tuple[int, ...]
+    padded_lengths: Tuple[int, ...]
     padded_indices: Tuple[int, ...]
     bandwidth_overhead: float
