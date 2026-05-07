@@ -1,0 +1,71 @@
+import unittest
+
+from evaluation.draft_sensitive.report import render_markdown_report
+
+
+class ReportTest(unittest.TestCase):
+    def test_renders_setup_and_main_results(self):
+        rows = [
+            {
+                "Attack Method": "LightGBM",
+                "Feature Mode": "Both",
+                "Chatbot": "gpt4omini",
+                "Gamma": 5,
+                "p": 0.7,
+                "Baseline AUPRC": 0.81234,
+                "Sensitive AUPRC": 0.51234,
+                "Non-Sensitive AUPRC": 0.70234,
+                "Random AUPRC": 0.74234,
+                "Sensitive Drop": 0.3,
+                "Non-Sensitive Drop": 0.11,
+                "Random Drop": 0.07,
+                "Bandwidth Overhead": 0.04321,
+            }
+        ]
+
+        report = render_markdown_report(rows=rows, coverage_rows=[])
+
+        self.assertIn("# Draft-Probability Sensitive Sequence Experiment Report", report)
+        self.assertIn("| Attack Method | Feature Mode | Chatbot | Gamma | p |", report)
+        self.assertIn("| LightGBM | Both | gpt4omini | 5 | 0.7000 |", report)
+        self.assertIn("Qwen/Qwen3-0.6B-Base", report)
+        self.assertIn("| Seed | 42 |", report)
+
+    def test_renders_sensitive_region_coverage_rows(self):
+        coverage_rows = [
+            {
+                "Chatbot": "claude3haiku",
+                "Gamma": 6,
+                "p": 0.9,
+                "Sensitive Token Coverage": 0.45678,
+                "Sensitive Packet Coverage": 0.56789,
+                "Mean Block Score": 0.67891,
+                "Num Sensitive Blocks": 12,
+            }
+        ]
+
+        report = render_markdown_report(rows=[], coverage_rows=coverage_rows)
+
+        self.assertIn("## Sensitive Region Coverage", report)
+        self.assertIn("| Chatbot | Gamma | p | Sensitive Token Coverage |", report)
+        self.assertIn("| claude3haiku | 6 | 0.9000 | 0.4568 | 0.5679 | 0.6789 | 12 |", report)
+
+    def test_missing_optional_cells_render_empty(self):
+        rows = [
+            {
+                "Attack Method": "kNN",
+                "Feature Mode": "Data Size Only",
+                "Chatbot": "gpt4omini",
+                "Gamma": 8,
+                "p": 0.5,
+                "Baseline AUPRC": None,
+            }
+        ]
+
+        report = render_markdown_report(rows=rows, coverage_rows=[])
+
+        self.assertIn("| kNN | Data Size Only | gpt4omini | 8 | 0.5000 |  |", report)
+
+
+if __name__ == "__main__":
+    unittest.main()
