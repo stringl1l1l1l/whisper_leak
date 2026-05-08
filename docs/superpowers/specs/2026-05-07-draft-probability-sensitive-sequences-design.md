@@ -294,6 +294,8 @@ Sensitive padding supports the hypothesis if it reduces AUPRC more than random a
 
 ## Implementation Boundaries
 
+The Qwen tokenizer may require `sentencepiece`; the experiment requirements include it when the active environment does not already provide it.
+
 The implementation should be split into small units:
 
 | Unit | Responsibility |
