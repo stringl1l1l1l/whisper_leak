@@ -16,6 +16,9 @@ from core.classifiers.visualization import calculate_metrics
 from evaluation.draft_sensitive.feature_modes import apply_feature_mode
 
 
+PREDICTION_ERROR = "attack method {method} did not return prediction scores and labels"
+
+
 @dataclass
 class AttackTrainingConfig:
     max_epochs: int = 25
@@ -27,13 +30,49 @@ class AttackTrainingConfig:
     seed: int = 42
 
 
+class _CNNLogitsClassifier(CNNClassifier):
+    def __init__(self, normalization_params, kernel_width):
+        super().__init__(normalization_params=normalization_params, kernel_width=kernel_width)
+        self.class_name = "CNNClassifier"
+
+    def forward(self, x):
+        probabilities = super().forward(x)
+        eps = torch.finfo(probabilities.dtype).eps
+        return torch.logit(probabilities.clamp(min=eps, max=1 - eps))
+
+
+def _unpack_prediction_result(result, method: str):
+    if result is None:
+        raise RuntimeError(PREDICTION_ERROR.format(method=method))
+
+    try:
+        scores, labels, _ = result
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError(PREDICTION_ERROR.format(method=method)) from exc
+
+    if scores is None or labels is None:
+        raise RuntimeError(PREDICTION_ERROR.format(method=method))
+
+    return scores, labels
+
+
+def _best_epoch_or_iteration(history, model):
+    best_epoch = history.get("best_epoch", 0) if history else 0
+    if best_epoch:
+        return best_epoch
+
+    lgbm_model = getattr(model, "model", None)
+    best_iteration = getattr(lgbm_model, "best_iteration_", 0)
+    return best_iteration or best_epoch
+
+
 def create_attack_model(method: str, norm: Dict, df_train):
     if method == "LightGBM":
         return LightGBMClassifier(norm=norm, n_estimators=1000, learning_rate=0.05)
     if method == "LSTM":
         return AttentionBiLSTMClassifier(norm=norm)
     if method == "CNN":
-        return CNNClassifier(normalization_params=norm, kernel_width=3)
+        return _CNNLogitsClassifier(normalization_params=norm, kernel_width=3)
     if method == "BERT":
         time_boundaries_norm, len_boundaries_norm = BERTTimeSeriesClassifier.calculate_boundaries(
             df_train,
@@ -87,11 +126,8 @@ def evaluate_attack_method(
         batch_size=config.batch_size,
     )
 
-    scores, labels, _ = trainer.predict(test_dataset, batch_size=config.batch_size)
-    if scores is None or labels is None:
-        raise RuntimeError(
-            f"attack method {method} did not return prediction scores and labels"
-        )
+    prediction_result = trainer.predict(test_dataset, batch_size=config.batch_size)
+    scores, labels = _unpack_prediction_result(prediction_result, method)
 
     scores = np.asarray(scores)
     labels = np.asarray(labels)
@@ -103,7 +139,7 @@ def evaluate_attack_method(
 
     metrics = calculate_metrics(labels, scores, predictions, conf_matrix, df_test)
     metrics["AUPRC"] = pr_auprc
-    metrics["Best Epoch/Iter"] = history.get("best_epoch", 0) if history else 0
+    metrics["Best Epoch/Iter"] = _best_epoch_or_iteration(history, model)
     metrics["Train Size"] = len(df_train)
     metrics["Val Size"] = len(df_val)
     metrics["Test Size"] = len(df_test)
