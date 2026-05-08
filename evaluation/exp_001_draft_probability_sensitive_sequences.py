@@ -1,6 +1,7 @@
 import argparse
 import ast
 import os
+import re
 import sys
 from typing import Any, Dict, Iterable, List, Sequence
 
@@ -10,13 +11,11 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if REPO_ROOT not in sys.path:
     sys.path.insert(0, REPO_ROOT)
 
-from core.classifiers.utils import load_chatbot_data, set_seed
 from evaluation.draft_sensitive.alignment import (
     build_chunk_offsets,
     map_char_span_to_chunk_indices,
     map_chunk_indices_to_packet_indices,
 )
-from evaluation.draft_sensitive.attack_eval import AttackTrainingConfig, evaluate_attack_method
 from evaluation.draft_sensitive.padding import apply_size_padding, choose_control_indices
 from evaluation.draft_sensitive.report import render_markdown_report
 from evaluation.draft_sensitive.scoring import QwenDraftScorer
@@ -101,14 +100,10 @@ def _normalize_sequence_columns(df: pd.DataFrame) -> pd.DataFrame:
 def sample_id_for_row(row_index, row) -> str:
     prompt_hash = row.get("hash")
     trial = row.get("trial")
+    left = prompt_hash if _is_present(prompt_hash) else row_index
+    right = trial if _is_present(trial) else row_index
 
-    if _is_present(prompt_hash):
-        if _is_present(trial):
-            return f"{prompt_hash}:{trial}"
-        return str(prompt_hash)
-    if _is_present(trial):
-        return f"{row_index}:{trial}"
-    return str(row_index)
+    return f"{left}:{right}"
 
 
 def response_text_for_row(row) -> str:
@@ -224,19 +219,45 @@ def _coverage_for_threshold(df, scores_by_row_and_gamma, gamma, threshold):
     }
 
 
-def _condition_output_dir(output_dir, method, feature_mode, gamma, threshold, condition):
-    safe_feature_mode = feature_mode.replace(" ", "_")
-    safe_threshold = str(threshold).replace(".", "p")
+def _sanitize_path_component(value: Any) -> str:
+    sanitized = re.sub(r"[^A-Za-z0-9._=-]+", "_", str(value).strip())
+    sanitized = sanitized.strip("._-")
+    return sanitized or "empty"
+
+
+def _condition_output_dir(
+    output_dir,
+    chatbot,
+    draft_model,
+    seed,
+    padding_bucket,
+    method,
+    feature_mode,
+    gamma,
+    threshold,
+    condition,
+):
     return os.path.join(
         output_dir,
-        method,
-        safe_feature_mode,
-        f"g{gamma}_p{safe_threshold}",
-        condition,
+        f"chatbot={_sanitize_path_component(chatbot)}",
+        f"draft_model={_sanitize_path_component(draft_model)}",
+        f"seed={_sanitize_path_component(seed)}",
+        f"padding_bucket={_sanitize_path_component(padding_bucket)}",
+        _sanitize_path_component(method),
+        _sanitize_path_component(feature_mode),
+        f"gamma={_sanitize_path_component(gamma)}",
+        f"p={_sanitize_path_component(threshold)}",
+        _sanitize_path_component(condition),
     )
 
 
 def main():
+    from core.classifiers.utils import load_chatbot_data, set_seed
+    from evaluation.draft_sensitive.attack_eval import (
+        AttackTrainingConfig,
+        evaluate_attack_method,
+    )
+
     args = parse_args()
     set_seed(args.seed)
     os.makedirs(args.output_dir, exist_ok=True)
@@ -316,6 +337,7 @@ def main():
                 for feature_mode in args.feature_modes:
                     metrics_by_condition = {}
                     for condition, condition_df in condition_frames.items():
+                        set_seed(args.seed)
                         metrics_by_condition[condition] = evaluate_attack_method(
                             condition_df,
                             method=method,
@@ -323,6 +345,10 @@ def main():
                             config=config,
                             output_dir=_condition_output_dir(
                                 args.output_dir,
+                                args.chatbot,
+                                args.draft_model,
+                                args.seed,
+                                args.padding_bucket,
                                 method,
                                 feature_mode,
                                 gamma,

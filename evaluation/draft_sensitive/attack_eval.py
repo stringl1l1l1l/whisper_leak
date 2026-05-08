@@ -66,9 +66,14 @@ def _best_epoch_or_iteration(history, model):
     return best_iteration or best_epoch
 
 
-def create_attack_model(method: str, norm: Dict, df_train):
+def create_attack_model(method: str, norm: Dict, df_train, seed: int = 42):
     if method == "LightGBM":
-        return LightGBMClassifier(norm=norm, n_estimators=1000, learning_rate=0.05)
+        return LightGBMClassifier(
+            norm=norm,
+            n_estimators=1000,
+            learning_rate=0.05,
+            seed=seed,
+        )
     if method == "LSTM":
         return AttentionBiLSTMClassifier(norm=norm)
     if method == "CNN":
@@ -115,7 +120,7 @@ def evaluate_attack_method(
     val_dataset.apply_normalization(norm)
     test_dataset.apply_normalization(norm)
 
-    model = create_attack_model(method, norm, df_train)
+    model = create_attack_model(method, norm, df_train, seed=config.seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     trainer = ModelTrainer(model, config, device)
 
