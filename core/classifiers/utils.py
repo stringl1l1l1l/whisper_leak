@@ -4,7 +4,6 @@ import time
 import pandas as pd
 from sklearn.model_selection import train_test_split
 import torch
-from core.classifiers.lightgbm_classifier import LightGBMClassifier
 from core.utils import PrintUtils, PromptUtils # Assuming this import works in your environment
 import numpy as np
 from sklearn.metrics import accuracy_score
@@ -15,6 +14,11 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 from torch.utils.data import DataLoader
+
+
+def _is_lightgbm_classifier(model):
+    return model.__class__.__name__ == "LightGBMClassifier"
+
 
 class ModelTrainer:
     """
@@ -49,7 +53,7 @@ class ModelTrainer:
         Returns:
             dict: Training history
         """
-        if isinstance(self.model, LightGBMClassifier):
+        if _is_lightgbm_classifier(self.model):
             # Handle LightGBM models (using DataFrames)
             self.model.fit(
                 train_df=train_data.df,
@@ -221,7 +225,7 @@ class ModelTrainer:
         Returns:
             tuple: (scores, labels, loss)
         """
-        if isinstance(self.model, LightGBMClassifier):
+        if _is_lightgbm_classifier(self.model):
             # For LightGBM, data should be a DataFrame
             data = data.df
             
@@ -434,7 +438,7 @@ def get_prediction_scores(model, dataloader_or_df, device, criterion=None, retur
     all_labels = []
     total_loss = 0.0
 
-    if isinstance(model, LightGBMClassifier):
+    if _is_lightgbm_classifier(model):
         PrintUtils.print_extra("Getting predictions using LightGBMClassifier predict_proba")
         if dataloader_or_df is None:
              PrintUtils.print_extra("Error: dataloader_or_df is required for LightGBMClassifier prediction.")

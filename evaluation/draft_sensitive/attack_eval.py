@@ -6,10 +6,6 @@ import numpy as np
 import torch
 from sklearn.metrics import auc, confusion_matrix, precision_recall_curve
 
-from core.classifiers.attention_bi_lstm_classifier import AttentionBiLSTMClassifier
-from core.classifiers.bert_time_series_classifier import BERTTimeSeriesClassifier
-from core.classifiers.cnn_classifier import CNNClassifier
-from core.classifiers.lightgbm_classifier import LightGBMClassifier
 from core.classifiers.loader import Loader
 from core.classifiers.utils import ModelTrainer, split_data
 from core.classifiers.visualization import calculate_metrics
@@ -28,17 +24,6 @@ class AttackTrainingConfig:
     test_size: float = 0.2
     valid_size: float = 0.05
     seed: int = 42
-
-
-class _CNNLogitsClassifier(CNNClassifier):
-    def __init__(self, normalization_params, kernel_width):
-        super().__init__(normalization_params=normalization_params, kernel_width=kernel_width)
-        self.class_name = "CNNClassifier"
-
-    def forward(self, x):
-        probabilities = super().forward(x)
-        eps = torch.finfo(probabilities.dtype).eps
-        return torch.logit(probabilities.clamp(min=eps, max=1 - eps))
 
 
 def _unpack_prediction_result(result, method: str):
@@ -68,6 +53,8 @@ def _best_epoch_or_iteration(history, model):
 
 def create_attack_model(method: str, norm: Dict, df_train, seed: int = 42):
     if method == "LightGBM":
+        from core.classifiers.lightgbm_classifier import LightGBMClassifier
+
         return LightGBMClassifier(
             norm=norm,
             n_estimators=1000,
@@ -75,10 +62,29 @@ def create_attack_model(method: str, norm: Dict, df_train, seed: int = 42):
             seed=seed,
         )
     if method == "LSTM":
+        from core.classifiers.attention_bi_lstm_classifier import AttentionBiLSTMClassifier
+
         return AttentionBiLSTMClassifier(norm=norm)
     if method == "CNN":
+        from core.classifiers.cnn_classifier import CNNClassifier
+
+        class _CNNLogitsClassifier(CNNClassifier):
+            def __init__(self, normalization_params, kernel_width):
+                super().__init__(
+                    normalization_params=normalization_params,
+                    kernel_width=kernel_width,
+                )
+                self.class_name = "CNNClassifier"
+
+            def forward(self, x):
+                probabilities = super().forward(x)
+                eps = torch.finfo(probabilities.dtype).eps
+                return torch.logit(probabilities.clamp(min=eps, max=1 - eps))
+
         return _CNNLogitsClassifier(normalization_params=norm, kernel_width=3)
     if method == "BERT":
+        from core.classifiers.bert_time_series_classifier import BERTTimeSeriesClassifier
+
         time_boundaries_norm, len_boundaries_norm = BERTTimeSeriesClassifier.calculate_boundaries(
             df_train,
             num_buckets=50,

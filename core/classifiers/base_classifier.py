@@ -1,7 +1,6 @@
 import importlib
 import json
 import math
-from core.classifiers.lightgbm_classifier import LightGBMClassifier
 from core.classifiers.loader import Loader
 from core.utils import PrintUtils
 
@@ -97,6 +96,8 @@ class BaseClassifier(nn.Module):
         ClassifierClass = getattr(module, class_name)
 
         if class_name == "LightGBMClassifier":
+            from core.classifiers.lightgbm_classifier import LightGBMClassifier
+
             classifier = LightGBMClassifier.load(filepath)
         else:
             classifier = ClassifierClass(norm=normalization_params, **args)
@@ -188,5 +189,4 @@ class BaseClassifier(nn.Module):
         # Unsupported format
         else:
             raise Exception(f'Input must be either a DataFrame or a tuple of (time_diffs, data_lengths)')
-    
     
