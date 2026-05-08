@@ -1,4 +1,4 @@
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any, Iterable, Mapping, Optional, Sequence
 
 from evaluation.draft_sensitive.types import (
     DEFAULT_DRAFT_MODEL,
@@ -22,7 +22,37 @@ MAIN_COLUMNS = [
     "Sensitive Drop",
     "Non-Sensitive Drop",
     "Random Drop",
-    "Bandwidth Overhead",
+    "Sensitive Bandwidth Overhead",
+    "Non-Sensitive Bandwidth Overhead",
+    "Random Bandwidth Overhead",
+]
+
+SECONDARY_COLUMNS = [
+    "Attack Method",
+    "Feature Mode",
+    "Chatbot",
+    "Gamma",
+    "p",
+    "Baseline AUC",
+    "Sensitive AUC",
+    "Non-Sensitive AUC",
+    "Random AUC",
+    "Baseline Accuracy",
+    "Sensitive Accuracy",
+    "Non-Sensitive Accuracy",
+    "Random Accuracy",
+    "Baseline F1 Score",
+    "Sensitive F1 Score",
+    "Non-Sensitive F1 Score",
+    "Random F1 Score",
+    "Baseline Precision",
+    "Sensitive Precision",
+    "Non-Sensitive Precision",
+    "Random Precision",
+    "Baseline Recall",
+    "Sensitive Recall",
+    "Non-Sensitive Recall",
+    "Random Recall",
 ]
 
 COVERAGE_COLUMNS = [
@@ -60,16 +90,27 @@ def _render_table(columns: Sequence[str], rows: Iterable[Mapping[str, Any]]) -> 
 def render_markdown_report(
     rows: Sequence[Mapping[str, Any]],
     coverage_rows: Sequence[Mapping[str, Any]],
+    setup: Optional[Mapping[str, Any]] = None,
 ) -> str:
+    setup = setup or {}
     setup_rows = [
-        {"Setting": "Draft Model", "Value": DEFAULT_DRAFT_MODEL},
-        {"Setting": "Gamma", "Value": ", ".join(str(value) for value in GAMMA_VALUES)},
+        {"Setting": "Draft Model", "Value": setup.get("Draft Model", DEFAULT_DRAFT_MODEL)},
+        {
+            "Setting": "Gamma",
+            "Value": setup.get("Gamma", ", ".join(str(value) for value in GAMMA_VALUES)),
+        },
         {
             "Setting": "p Thresholds",
-            "Value": ", ".join(str(value) for value in PROBABILITY_THRESHOLDS),
+            "Value": setup.get(
+                "p Thresholds",
+                ", ".join(str(value) for value in PROBABILITY_THRESHOLDS),
+            ),
         },
-        {"Setting": "Seed", "Value": DEFAULT_SEED},
-        {"Setting": "Padding Bucket", "Value": f"{DEFAULT_PADDING_BUCKET}B"},
+        {"Setting": "Seed", "Value": setup.get("Seed", DEFAULT_SEED)},
+        {
+            "Setting": "Padding Bucket",
+            "Value": setup.get("Padding Bucket", f"{DEFAULT_PADDING_BUCKET}B"),
+        },
         {"Setting": "Perturbation", "Value": "Size padding only"},
         {"Setting": "Timing Modified", "Value": "No"},
         {"Setting": "Primary Metric", "Value": "AUPRC"},
@@ -87,6 +128,7 @@ def render_markdown_report(
             "## Experiment Setup\n\n" + _render_table(["Setting", "Value"], setup_rows),
             "## Methods Covered\n\n" + _render_table(["Coverage", "Values"], methods_rows),
             "## Main Results By Method\n\n" + _render_table(MAIN_COLUMNS, rows),
+            "## Secondary Attack Metrics\n\n" + _render_table(SECONDARY_COLUMNS, rows),
             "## Sensitive Region Coverage\n\n" + _render_table(COVERAGE_COLUMNS, coverage_rows),
             (
                 "## Interpretation\n\n"

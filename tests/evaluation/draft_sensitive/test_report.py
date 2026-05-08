@@ -19,7 +19,9 @@ class ReportTest(unittest.TestCase):
                 "Sensitive Drop": 0.3,
                 "Non-Sensitive Drop": 0.11,
                 "Random Drop": 0.07,
-                "Bandwidth Overhead": 0.04321,
+                "Sensitive Bandwidth Overhead": 0.04321,
+                "Non-Sensitive Bandwidth Overhead": 0.01234,
+                "Random Bandwidth Overhead": 0.02345,
             }
         ]
 
@@ -30,6 +32,7 @@ class ReportTest(unittest.TestCase):
         self.assertIn("| LightGBM | Both | gpt4omini | 5 | 0.7000 |", report)
         self.assertIn("Qwen/Qwen3-0.6B-Base", report)
         self.assertIn("| Seed | 42 |", report)
+        self.assertIn("Sensitive Bandwidth Overhead", report)
 
     def test_renders_sensitive_region_coverage_rows(self):
         coverage_rows = [
@@ -94,6 +97,43 @@ class ReportTest(unittest.TestCase):
         report = render_markdown_report(rows=rows, coverage_rows=[])
 
         self.assertIn("| kNN | Data Size Only | gpt4omini | 8 | 0.5000 |  |", report)
+
+    def test_renders_actual_setup_and_secondary_metrics(self):
+        rows = [
+            {
+                "Attack Method": "LSTM",
+                "Feature Mode": "Time Only",
+                "Chatbot": "gpt4omini",
+                "Gamma": 8,
+                "p": 0.9,
+                "Baseline AUPRC": 0.8,
+                "Sensitive AUPRC": 0.7,
+                "Baseline AUC": 0.81,
+                "Sensitive AUC": 0.71,
+                "Baseline Accuracy": 0.82,
+                "Sensitive Accuracy": 0.72,
+            }
+        ]
+
+        report = render_markdown_report(
+            rows=rows,
+            coverage_rows=[],
+            setup={
+                "Draft Model": "local/qwen",
+                "Gamma": "8",
+                "p Thresholds": "0.9",
+                "Seed": 7,
+                "Padding Bucket": "64B",
+            },
+        )
+
+        self.assertIn("| Draft Model | local/qwen |", report)
+        self.assertIn("| Gamma | 8 |", report)
+        self.assertIn("| p Thresholds | 0.9 |", report)
+        self.assertIn("| Seed | 7 |", report)
+        self.assertIn("| Padding Bucket | 64B |", report)
+        self.assertIn("## Secondary Attack Metrics", report)
+        self.assertIn("| LSTM | Time Only | gpt4omini | 8 | 0.9000 | 0.8100 | 0.7100 |", report)
 
 
 if __name__ == "__main__":

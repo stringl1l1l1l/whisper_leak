@@ -28,6 +28,15 @@ from evaluation.draft_sensitive.types import (
 )
 
 
+CONDITION_LABELS = {
+    "baseline": "Baseline",
+    "sensitive_padding": "Sensitive",
+    "non_sensitive_padding": "Non-Sensitive",
+    "random_padding": "Random",
+}
+SECONDARY_METRICS = ("AUC", "Accuracy", "F1 Score", "Precision", "Recall")
+
+
 def parse_args():
     parser = argparse.ArgumentParser(
         description="Draft-probability sensitive sequence experiment runner"
@@ -147,6 +156,11 @@ def packet_indices_for_scores(row, scores, threshold: float, sensitive: bool) ->
     return sorted(selected_packets)
 
 
+def _exclude_indices(candidate_indices: Sequence[int], excluded_indices: Sequence[int]) -> List[int]:
+    excluded = {int(index) for index in excluded_indices}
+    return [index for index in sorted({int(value) for value in candidate_indices}) if index not in excluded]
+
+
 def build_condition_dataframe(
     df: pd.DataFrame,
     packet_masks: Dict[Any, Sequence[int]],
@@ -216,6 +230,30 @@ def _coverage_for_threshold(df, scores_by_row_and_gamma, gamma, threshold):
         ),
         "Mean Block Score": 0.0 if not block_scores else sum(block_scores) / len(block_scores),
         "Num Sensitive Blocks": sensitive_block_count,
+    }
+
+
+def _mean_bandwidth_overhead(df: pd.DataFrame) -> float:
+    if "bandwidth_overhead" not in df.columns:
+        return 0.0
+    return float(df["bandwidth_overhead"].mean())
+
+
+def _add_secondary_metrics(result_row: Dict[str, Any], metrics_by_condition: Dict[str, Dict[str, Any]]):
+    for condition, label in CONDITION_LABELS.items():
+        metrics = metrics_by_condition[condition]
+        for metric_name in SECONDARY_METRICS:
+            if metric_name in metrics:
+                result_row[f"{label} {metric_name}"] = metrics[metric_name]
+
+
+def _report_setup(args) -> Dict[str, Any]:
+    return {
+        "Draft Model": args.draft_model,
+        "Gamma": ", ".join(str(value) for value in args.gamma),
+        "p Thresholds": ", ".join(str(value) for value in args.thresholds),
+        "Seed": args.seed,
+        "Padding Bucket": f"{args.padding_bucket}B",
     }
 
 
@@ -299,6 +337,10 @@ def main():
                     threshold,
                     sensitive=False,
                 )
+                non_sensitive_candidates = _exclude_indices(
+                    non_sensitive_candidates,
+                    sensitive,
+                )
                 random_candidates = list(range(len(_coerce_int_list(row["data_lengths"]))))
                 control_seed = args.seed + ordinal
 
@@ -363,27 +405,35 @@ def main():
                         "AUPRC"
                     ]
                     random_auprc = metrics_by_condition["random_padding"]["AUPRC"]
-                    overhead = float(
-                        condition_frames["sensitive_padding"]["bandwidth_overhead"].mean()
+                    sensitive_overhead = _mean_bandwidth_overhead(
+                        condition_frames["sensitive_padding"]
+                    )
+                    non_sensitive_overhead = _mean_bandwidth_overhead(
+                        condition_frames["non_sensitive_padding"]
+                    )
+                    random_overhead = _mean_bandwidth_overhead(
+                        condition_frames["random_padding"]
                     )
 
-                    result_rows.append(
-                        {
-                            "Attack Method": method,
-                            "Feature Mode": feature_mode,
-                            "Chatbot": args.chatbot,
-                            "Gamma": gamma,
-                            "p": threshold,
-                            "Baseline AUPRC": baseline_auprc,
-                            "Sensitive AUPRC": sensitive_auprc,
-                            "Non-Sensitive AUPRC": non_sensitive_auprc,
-                            "Random AUPRC": random_auprc,
-                            "Sensitive Drop": baseline_auprc - sensitive_auprc,
-                            "Non-Sensitive Drop": baseline_auprc - non_sensitive_auprc,
-                            "Random Drop": baseline_auprc - random_auprc,
-                            "Bandwidth Overhead": overhead,
-                        }
-                    )
+                    result_row = {
+                        "Attack Method": method,
+                        "Feature Mode": feature_mode,
+                        "Chatbot": args.chatbot,
+                        "Gamma": gamma,
+                        "p": threshold,
+                        "Baseline AUPRC": baseline_auprc,
+                        "Sensitive AUPRC": sensitive_auprc,
+                        "Non-Sensitive AUPRC": non_sensitive_auprc,
+                        "Random AUPRC": random_auprc,
+                        "Sensitive Drop": baseline_auprc - sensitive_auprc,
+                        "Non-Sensitive Drop": baseline_auprc - non_sensitive_auprc,
+                        "Random Drop": baseline_auprc - random_auprc,
+                        "Sensitive Bandwidth Overhead": sensitive_overhead,
+                        "Non-Sensitive Bandwidth Overhead": non_sensitive_overhead,
+                        "Random Bandwidth Overhead": random_overhead,
+                    }
+                    _add_secondary_metrics(result_row, metrics_by_condition)
+                    result_rows.append(result_row)
 
             coverage = _coverage_for_threshold(
                 df,
@@ -409,7 +459,7 @@ def main():
         index=False,
     )
     with open(os.path.join(args.output_dir, "report.md"), "w", encoding="utf-8") as fp:
-        fp.write(render_markdown_report(result_rows, coverage_rows))
+        fp.write(render_markdown_report(result_rows, coverage_rows, setup=_report_setup(args)))
 
 
 if __name__ == "__main__":
